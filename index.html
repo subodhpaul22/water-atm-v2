@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<title>AquaATM - Smart Water ATM Control</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Material+Symbols+Outlined" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<style>
+:root{--b50:#f9fafb;--b100:#f3f4f6;--b200:#e5e7eb;--b300:#d1d5db;--b500:#6b7280;--b600:#4b5563;--b800:#1f2937;--b900:#111827;
+--pr:#0284c7;--ps:#e0f2fe;--bg:#fff;--d-panel:#fff;--d-line:#e5e7eb;--d-line-soft:#eef2f7;--d-fg:#0f172a;--d-muted:#64748b;--d-head:#f8fafc;
+--d-green:#16a34a;--d-green-soft:#dcfce7;--d-amber:#d97706;--d-amber-soft:#fef3c7;--d-red:#dc2626;--d-red-soft:#fee2e2;--d-indigo:#4f46e5;--d-indigo-soft:#e0e7ff;--d-primary:#0284c7;--d-primary-soft:#e0f2fe;
+--d-shadow:0 1px 2px rgba(15,23,42,.06),0 1px 3px rgba(15,23,42,.04)}
+html.dark{--bg:#111827;--b50:#0f172a;--b200:#1e293b;--b600:#cbd5e1;--d-panel:#0b1220;--d-line:#1e293b;--d-line-soft:#172033;--d-fg:#e2e8f0;--d-muted:#94a3b8;--d-head:#0f172a;
+--d-primary-soft:#082f49;--d-green-soft:#052e16;--d-amber-soft:#3b2600;--d-red-soft:#450a0a;--d-indigo-soft:#1e1b4b;--d-shadow:0 1px 2px rgba(0,0,0,.5)}
+*{box-sizing:border-box}body{margin:0;font:14px Inter,system-ui,sans-serif;background:var(--b50);color:var(--d-fg)}
+.ms{font-family:'Material Symbols Outlined';font-size:20px;line-height:1;font-weight:400;font-style:normal;user-select:none}
+#page{display:flex;min-height:100vh}
+#side{width:250px;flex:none;background:var(--b50);border-right:1px solid var(--b200);position:sticky;top:0;height:100vh;display:flex;flex-direction:column}
+.brand{display:flex;gap:12px;align-items:center;height:65px;padding:0 16px;border-bottom:1px solid var(--b200);margin-bottom:12px}
+.brand .lg{width:38px;height:38px;border-radius:10px;background:var(--pr);color:#fff;display:flex;align-items:center;justify-content:center}
+.brand b{display:block;font-size:14px}.brand small{color:var(--d-muted);font-size:12px}
+nav{flex:1;overflow:auto;padding-bottom:10px}
+nav h2{font-size:13px;font-weight:600;margin:12px 16px 4px;padding:0 12px}
+nav a{display:flex;align-items:center;gap:12px;height:38px;margin:0 16px;padding:0 12px;border-radius:10px;color:var(--b600);text-decoration:none;cursor:pointer}
+nav a:hover{color:var(--pr)}nav a.on{background:var(--b100);color:var(--pr);font-weight:600}html.dark nav a.on{background:rgba(255,255,255,.06)}
+.side-foot{border-top:1px solid var(--b200);padding:12px 16px;display:flex;gap:10px;align-items:center;font-size:12px}
+.side-foot .av{width:34px;height:34px;border-radius:10px;background:var(--b200);display:flex;align-items:center;justify-content:center;font-weight:600}
+#main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:64px;display:flex;align-items:center;gap:12px;padding:0 20px;border-bottom:1px solid var(--b200);background:var(--bg);font-weight:600}
+.top .sp{flex:1}.top button{background:none;border:0;color:inherit;cursor:pointer}
+.conn{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;display:flex;gap:6px;align-items:center}
+#content{padding:20px;max-width:1400px;width:100%;margin:0 auto}
+@media(max-width:900px){#side{position:fixed;z-index:50;transform:translateX(-100%);transition:.2s}#side.open{transform:none}}
+.dash{display:flex;flex-direction:column;gap:20px;color:var(--d-fg)}
+.dash-head{display:flex;flex-wrap:wrap;align-items:center;gap:14px}
+.dash-head .h-ic{display:flex;align-items:center;justify-content:center;width:48px;height:48px;border-radius:12px;color:#fff;background:linear-gradient(135deg,#0ea5e9,#0369a1);box-shadow:0 6px 16px rgba(2,132,199,.35)}
+.dash-head h1{font-size:20px;font-weight:700;margin:0;letter-spacing:-.01em}.dash-head p{margin:2px 0 0;font-size:13px;color:var(--d-muted)}
+.dash-head .date{margin-left:auto;font-size:12px;color:var(--d-muted);border:1px solid var(--d-line);border-radius:999px;padding:6px 12px;background:var(--d-panel)}
+.quick{display:flex;flex-wrap:wrap;gap:10px}
+.quick a,.btn{display:inline-flex;align-items:center;gap:8px;text-decoration:none;font:600 13px Inter,sans-serif;padding:9px 14px;border-radius:10px;color:var(--d-fg);background:var(--d-panel);border:1px solid var(--d-line);box-shadow:var(--d-shadow);cursor:pointer}
+.quick a:hover,.btn:hover{border-color:var(--d-primary)}.quick .ms,.btn .ms{font-size:18px;color:var(--d-primary)}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+@media(max-width:1100px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:560px){.kpis{grid-template-columns:1fr}}
+.kpi{position:relative;display:flex;gap:12px;align-items:flex-start;padding:16px;border-radius:14px;text-decoration:none;color:inherit;overflow:hidden;background:var(--d-panel);border:1px solid var(--d-line);box-shadow:var(--d-shadow);cursor:pointer}
+.kpi:hover{border-color:var(--tone)}.kpi::after{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--tone)}
+.k-ic{display:flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;border-radius:30%;background:var(--tone-soft);color:var(--tone)}
+.k-ic .ms{font-size:22px}.k-val{font-size:22px;font-weight:750;line-height:1.15;letter-spacing:-.02em}.k-lbl{font-size:12.5px;font-weight:600;margin-top:2px}.k-sub{font-size:11.5px;color:var(--d-muted);margin-top:3px}
+.tone-primary{--tone:var(--d-primary);--tone-soft:var(--d-primary-soft)}.tone-green{--tone:var(--d-green);--tone-soft:var(--d-green-soft)}.tone-amber{--tone:var(--d-amber);--tone-soft:var(--d-amber-soft)}.tone-red{--tone:var(--d-red);--tone-soft:var(--d-red-soft)}.tone-indigo{--tone:var(--d-indigo);--tone-soft:var(--d-indigo-soft)}
+.cols{display:grid;grid-template-columns:1.5fr 1fr;gap:16px;align-items:start}@media(max-width:1000px){.cols{grid-template-columns:1fr}}
+.panel{background:var(--d-panel);border:1px solid var(--d-line);border-radius:14px;box-shadow:var(--d-shadow);overflow:hidden}
+.panel-head{display:flex;align-items:center;gap:10px;padding:13px 16px;border-bottom:1px solid var(--d-line);background:var(--d-head)}
+.panel-head .ms{color:var(--d-primary)}.panel-head h2{margin:0;font-size:14px;font-weight:700}.panel-head .more{margin-left:auto;font-size:12px;color:var(--d-primary);font-weight:600;cursor:pointer}
+.scroll{overflow-x:auto}table.dt{width:100%;border-collapse:collapse;font-size:12.5px}
+table.dt th{text-align:left;font-weight:600;color:var(--d-muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em;padding:10px 16px;border-bottom:1px solid var(--d-line);white-space:nowrap}
+table.dt td{padding:10px 16px;border-bottom:1px solid var(--d-line-soft)}table.dt tr:last-child td{border-bottom:0}table.dt tr:hover td{background:var(--d-head)}
+.link{color:var(--d-primary);font-weight:600;cursor:pointer;text-decoration:none;background:none;border:0;font-size:inherit;padding:0}.link:hover{text-decoration:underline}.muted{color:var(--d-muted)}
+.badge{display:inline-block;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px}
+.b-valid{background:var(--d-green-soft);color:var(--d-green)}.b-unknown{background:var(--d-amber-soft);color:var(--d-amber)}.b-clone{background:var(--d-red-soft);color:var(--d-red)}
+.list .row{display:flex;align-items:center;gap:12px;padding:11px 16px;border-bottom:1px solid var(--d-line-soft)}.list .row:last-child{border-bottom:0}
+.nm{font-size:12.5px;font-weight:600}.sm{font-size:11px;color:var(--d-muted)}.amt{margin-left:auto;font-weight:750;font-size:13px;color:var(--d-green)}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}.dot.green{background:var(--d-green)}.dot.amber{background:var(--d-amber)}.dot.red{background:var(--d-red)}
+.empty{padding:22px 16px;text-align:center;color:var(--d-muted);font-size:12.5px}
+.models{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;padding:16px}
+.models a{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:var(--d-fg);border:1px solid var(--d-line);border-radius:10px;padding:10px 12px;cursor:pointer}
+.models a:hover{border-color:var(--d-primary);color:var(--d-primary)}.models .ms{font-size:16px;color:var(--d-muted)}
+.live{padding:16px;display:grid;grid-template-columns:repeat(4,1fr);gap:12px}@media(max-width:700px){.live{grid-template-columns:repeat(2,1fr)}}
+.live div b{display:block;font-size:20px}.live div span{font-size:11.5px;color:var(--d-muted)}
+.form{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px;border-bottom:1px solid var(--d-line)}
+.form input{padding:8px 10px;border:1px solid var(--d-line);border-radius:8px;background:var(--d-panel);color:var(--d-fg);font:13px Inter}
+.form .btn{padding:7px 12px}
+</style>
+</head>
+<body>
+<div id="page">
+<aside id="side">
+  <div class="brand"><span class="lg"><span class="ms">water_drop</span></span><div><b>AquaATM</b><small>Smart Water ATM Control</small></div></div>
+  <nav id="nav"></nav>
+  <div class="side-foot"><span class="av">W</span><div>watmadmin<br><span class="muted">Dashboard</span></div></div>
+</aside>
+<div id="main">
+  <div class="top"><button onclick="document.getElementById('side').classList.toggle('open')"><span class="ms">dock_to_right</span></button>
+    <span id="title">Site administration</span><span class="sp"></span>
+    <span class="conn" id="conn"></span>
+    <button onclick="document.documentElement.classList.toggle('dark')" title="Dark / Light"><span class="ms">contrast</span></button></div>
+  <div id="content"></div>
+</div>
+</div>
+
+<script>
+/* ============ CONFIG (ino-r shathe same rakhte hobe) ============ */
+const PREFIX = "wateratm/";                       // ino te o same change korte hobe
+const BROKER = "wss://broker.hivemq.com:8884/mqtt";
+const T = {chk:PREFIX+"card/check", auth:PREFIX+"card/auth", tel:PREFIX+"telemetry",
+           end:PREFIX+"session/end", st:PREFIX+"device/state", hb:PREFIX+"device/heartbeat"};
+const DEVICE_NAME = "ATM-NANO-001";
+
+/* ============ STORE (browser localStorage) ============ */
+const KEY = "aquaatm_v1";
+let S;
+try { S = JSON.parse(localStorage.getItem(KEY)); } catch(e) {}
+if (!S) S = {rate:15, clients:[{id:1,name:"subodh",phone:""}], cards:[{uid:"OXY756254",name:"subodh",clientId:1,balance:100,active:true}],
+  recharges:[], tx:[], scans:[], alerts:[], cmds:[], dev:{last:0,ip:"",up:0,state:"",pump:false,hold:false}, live:null};
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
+const $ = s => document.querySelector(s);
+const now = () => Date.now();
+const fmt = t => { const d=new Date(t),p=n=>String(n).padStart(2,"0"); return p(d.getMonth()+1)+"-"+p(d.getDate())+" "+p(d.getHours())+":"+p(d.getMinutes()); };
+const isToday = t => new Date(t).toDateString() === new Date().toDateString();
+const tk = n => "৳" + (+n||0).toFixed(2);
+const esc = s => String(s??"").replace(/[&<>"]/g, c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const online = () => now() - S.dev.last < 15000;
+const card = u => S.cards.find(c => c.uid === u);
+const keep = (arr,n=300) => { if (arr.length > n) arr.length = n; };
+
+/* ============ MQTT ============ */
+let mq, connected = false;
+function setConn(){
+  const el = $("#conn");
+  el.style.background = connected ? "var(--d-green-soft)" : "var(--d-amber-soft)";
+  el.style.color = connected ? "var(--d-green)" : "var(--d-amber)";
+  el.innerHTML = '<span class="dot '+(connected?"green":"amber")+'"></span>' + (connected ? "Broker connected" : "Connecting...");
+}
+function startMqtt(){
+  mq = mqtt.connect(BROKER, {clientId:"AquaATM_Web_"+Math.random().toString(16).slice(2,8), reconnectPeriod:3000, connectTimeout:8000});
+  mq.on("connect", () => { connected = true; setConn(); mq.subscribe([T.chk,T.tel,T.end,T.st,T.hb]); });
+  mq.on("close", () => { connected = false; setConn(); });
+  mq.on("message", (topic, buf) => {
+    let m; try { m = JSON.parse(buf.toString()); } catch(e) { return; }
+    handle(topic, m); save(); render(true);
+  });
+}
+function reply(uid, name, allowed, balance){
+  const p = JSON.stringify({uid:uid, name:(name||"").slice(0,12), allowed:allowed, balance:+(+balance).toFixed(2), rate:+S.rate});
+  mq.publish(T.auth, p);
+  S.cmds.unshift({t:now(), msg:"AUTH -> "+p}); keep(S.cmds);
+}
+function handle(topic, m){
+  if (topic === T.hb) { S.dev.last = now(); S.dev.ip = m.ip||""; S.dev.up = m.up||0; return; }
+  if (topic === T.st) { S.dev.last = now(); S.dev.state = m.state; S.dev.pump = !!m.pump; S.dev.hold = !!m.hold; return; }
+  if (topic === T.chk) {
+    const uid = String(m.uid||"").toUpperCase(), c = card(uid);
+    let type = "valid";
+    if (!c) { type = "unknown"; S.alerts.unshift({t:now(), msg:"অপরিচিত কার্ড স্ক্যান: "+uid}); reply(uid,"",false,0); }
+    else if (S.live && S.live.uid === uid) { type = "clone"; S.alerts.unshift({t:now(), msg:"ক্লোন সন্দেহ: "+uid+" (সেশন চলছে)"}); reply(uid,c.name,false,c.balance); }
+    else if (!c.active || c.balance <= 0) { reply(uid,c.name,false,c.balance); }
+    else reply(uid, c.name, true, c.balance);
+    S.scans.unshift({t:now(), uid, type, liters:null, cost:null}); keep(S.scans); keep(S.alerts);
+    return;
+  }
+  if (topic === T.tel || topic === T.end) {
+    const uid = String(m.uid||"").toUpperCase(); if (!uid) return;
+    if (!S.live || S.live.uid !== uid) S.live = {uid, start:now(), liters:0, cost:0, balance:0, pump:false};
+    Object.assign(S.live, {liters:+m.liters||0, cost:+m.cost||0, balance:+m.balance||0, pump:!!m.pump, t:now()});
+    const c = card(uid); if (c) c.balance = S.live.balance;
+    if (topic === T.end) {
+      S.tx.unshift({t:now(), uid, liters:S.live.liters, cost:S.live.cost, status: S.live.liters > 0 ? "completed" : "pending"});
+      const sc = S.scans.find(x => x.uid === uid && x.liters === null); if (sc) { sc.liters = S.live.liters; sc.cost = S.live.cost; }
+      keep(S.tx); S.live = null;
+    }
+  }
+}
+
+/* ============ ACTIONS ============ */
+function addClient(){ const n = prompt("ক্লায়েন্টের নাম"); if (!n) return; S.clients.push({id:now(), name:n, phone:prompt("ফোন (ঐচ্ছিক)")||""}); save(); render(); }
+function addCard(){
+  const uid = (prompt("কার্ড UID (RFID)")||"").trim().toUpperCase(); if (!uid) return;
+  if (card(uid)) return alert("এই UID আগে থেকেই আছে");
+  const name = prompt("ক্লায়েন্টের নাম (১২ অক্ষরের মধ্যে)")||uid;
+  const bal = parseFloat(prompt("প্রারম্ভিক ব্যালেন্স (Tk)","0"))||0;
+  let cl = S.clients.find(c => c.name === name); if (!cl) { cl = {id:now(), name, phone:""}; S.clients.push(cl); }
+  S.cards.push({uid, name:name.slice(0,12), clientId:cl.id, balance:bal, active:true});
+  if (bal > 0) S.recharges.unshift({t:now(), uid, amt:bal});
+  save(); render();
+}
+function recharge(uid){
+  const a = parseFloat(prompt("রিচার্জ পরিমাণ (Tk)")); if (!a || a <= 0) return;
+  card(uid).balance += a; S.recharges.unshift({t:now(), uid, amt:a}); save(); render();
+}
+function toggleCard(uid){ const c = card(uid); c.active = !c.active; save(); render(); }
+function delCard(uid){ if (confirm(uid+" মুছবেন?")) { S.cards = S.cards.filter(c => c.uid !== uid); save(); render(); } }
+function setRate(v){ S.rate = parseFloat(v)||15; save(); }
+function resetAll(){ if (confirm("সব ডেটা মুছে ফেলবেন?")) { localStorage.removeItem(KEY); location.reload(); } }
+
+/* ============ VIEWS ============ */
+const NAV = [
+ ["Overview",[["dashboard","dashboard","Dashboard"]]],
+ ["Water ATM",[["devices","devices","Devices"],["clients","group","Clients"],["cards","credit_card","Cards"],["recharges","add_card","Recharges"],["tx","receipt_long","Transactions"]]],
+ ["Reports",[["scans","table_view","Scan Report"],["clones","warning","Clone Report"],["unknown","help_center","Unknown Cards"]]],
+ ["Security",[["alerts","report","Alerts"],["cmds","terminal","Command Logs"]]]];
+const TITLES = {}; NAV.forEach(g => g[1].forEach(i => TITLES[i[0]] = i[2]));
+const go = v => { location.hash = v; document.getElementById("side").classList.remove("open"); };
+const view = () => (location.hash.slice(1) in TITLES) ? location.hash.slice(1) : "dashboard";
+
+function buildNav(){
+  $("#nav").innerHTML = NAV.map(g => '<h2>'+g[0]+'</h2>' + g[1].map(i =>
+    '<a class="'+(view()===i[0]?"on":"")+'" onclick="go(\''+i[0]+'\')"><span class="ms">'+i[1]+'</span><span>'+i[2]+'</span></a>').join("")).join("");
+}
+const panel = (icon, title, body, more) => '<div class="panel"><div class="panel-head"><span class="ms">'+icon+'</span><h2>'+title+'</h2>'+(more?'<a class="more" onclick="go(\''+more[0]+'\')">'+more[1]+' →</a>':'')+'</div>'+body+'</div>';
+const tbl = (heads, rows) => rows.length ? '<div class="scroll"><table class="dt"><thead><tr>'+heads.map(h=>'<th>'+h+'</th>').join("")+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join("")+'</tr>').join("")+'</tbody></table></div>' : '<div class="empty">কোনো ডেটা নেই।</div>';
+const badge = t => t==="valid" ? '<span class="badge b-valid">বৈধ</span>' : t==="unknown" ? '<span class="badge b-unknown">অপরিচিত</span>' : '<span class="badge b-clone">ক্লোন</span>';
+const cardLink = u => card(u) ? '<button class="link" onclick="go(\'cards\')">'+esc(u)+'</button>' : esc(u);
+const kpi = (tone,href,ic,val,lbl,sub) => '<a class="kpi tone-'+tone+'" onclick="go(\''+href+'\')"><span class="k-ic"><span class="ms">'+ic+'</span></span><div><div class="k-val">'+val+'</div><div class="k-lbl">'+lbl+'</div><div class="k-sub">'+sub+'</div></div></a>';
+
+function vDashboard(){
+  const on = online() ? 1 : 0, td = S.tx.filter(x => isToday(x.t)), done = td.filter(x => x.status==="completed");
+  const unk = S.scans.filter(x => x.type==="unknown").length, clo = S.scans.filter(x => x.type==="clone").length;
+  const low = S.cards.slice().sort((a,b) => a.balance-b.balance).slice(0,5);
+  const lv = S.live;
+  return '<div class="dash"><div class="dash-head"><span class="h-ic"><span class="ms">water_drop</span></span><div><h1>ড্যাশবোর্ড</h1><p>AquaATM — স্মার্ট ওয়াটার এটিএম কন্ট্রোল সেন্টার</p></div><span class="date">'+new Date().toLocaleString("sv").slice(0,16)+'</span></div>'
+  +'<div class="quick"><a onclick="addCard()"><span class="ms">add_card</span>নতুন কার্ড</a><a onclick="addClient()"><span class="ms">person_add</span>নতুন ক্লায়েন্ট</a><a onclick="go(\'scans\')"><span class="ms">table_view</span>স্ক্যান রিপোর্ট</a><a onclick="go(\'clones\')"><span class="ms">warning</span>ক্লোন রিপোর্ট</a><a onclick="go(\'unknown\')"><span class="ms">help_center</span>অপরিচিত কার্ড</a><a onclick="go(\'devices\')"><span class="ms">devices</span>ডিভাইস</a></div>'
+  +'<div class="kpis">'
+  +kpi("primary","devices","devices",1,"মোট ডিভাইস",on+" অনলাইন · "+(1-on)+" অফলাইন")
+  +kpi("indigo","clients","group",S.clients.length,"ক্লায়েন্ট","রেজিস্টার্ড গ্রাহক")
+  +kpi("green","cards","credit_card",S.cards.length,"মোট কার্ড",S.cards.filter(c=>c.active).length+" সক্রিয়")
+  +kpi("primary","cards","account_balance_wallet",tk(S.cards.reduce((a,c)=>a+c.balance,0)),"মোট ব্যালেন্স","সব কার্ডের সমষ্টি")
+  +kpi("amber","tx","receipt_long",td.length,"আজকের ট্রানজেকশন",td.reduce((a,x)=>a+x.liters,0).toFixed(1)+" লিটার")
+  +kpi("green","scans","payments",tk(done.reduce((a,x)=>a+x.cost,0)),"আজকের আয়","completed ট্রানজেকশন")
+  +kpi("amber","tx","hourglass_top",S.tx.filter(x=>x.status==="pending").length,"পেন্ডিং","অসম্পূর্ণ ডিসপেন্স")
+  +kpi("red","unknown","help_center",unk,"অপরিচিত UID",clo+" ক্লোন ইভেন্ট")
+  +'</div>'
+  +(lv ? panel("water_drop","লাইভ সেশন",'<div class="live"><div><b>'+esc(lv.uid)+'</b><span>কার্ড</span></div><div><b>'+lv.liters.toFixed(2)+' L</b><span>পানি</span></div><div><b>'+tk(lv.cost)+'</b><span>কর্তন</span></div><div><b>'+tk(lv.balance)+'</b><span>অবশিষ্ট '+(lv.pump?"· চলছে":"· বন্ধ/HOLD")+'</span></div></div>') : '')
+  +'<div class="cols">'
+  +panel("history","সাম্প্রতিক স্ক্যান", tbl(["কার্ড / UID","ATM","সময়","লিটার","কর্তন","ধরন"], S.scans.slice(0,8).map(s => [cardLink(s.uid),DEVICE_NAME,'<span class="muted">'+fmt(s.t)+'</span>',s.liters==null?"—":s.liters.toFixed(2),s.cost==null?"—":tk(s.cost),badge(s.type)])),["scans","সব দেখুন"])
+  +'<div style="display:flex;flex-direction:column;gap:16px">'
+  +panel("trending_down","কম ব্যালেন্স কার্ড", low.length ? '<div class="list">'+low.map(c => '<div class="row"><span class="dot '+(c.balance<20?"red":c.balance<50?"amber":"green")+'"></span><div><div class="nm">'+esc(c.uid)+'</div><div class="sm">'+esc(c.name)+'</div></div><span class="amt">'+tk(c.balance)+'</span></div>').join("")+'</div>' : '<div class="empty">কোনো কার্ড নেই।</div>',["cards","কার্ড"])
+  +panel("report","সিকিউরিটি অ্যালার্ট", S.alerts.length ? '<div class="list">'+S.alerts.slice(0,5).map(a => '<div class="row"><span class="dot red"></span><div><div class="nm">'+esc(a.msg)+'</div><div class="sm">'+fmt(a.t)+'</div></div></div>').join("")+'</div>' : '<div class="list"><div class="empty">কোনো অ্যালার্ট নেই।</div></div>',["alerts","সব"])
+  +'</div></div>'
+  +panel("apps","সব মডেল",'<div class="models">'+[["cards","Cards"],["clients","Clients"],["cmds","Command logs"],["devices","Devices"],["recharges","Recharges"],["alerts","Security alerts"],["tx","Transactions"]].map(m => '<a onclick="go(\''+m[0]+'\')"><span class="ms">widgets</span>'+m[1]+'</a>').join("")+'</div>')
+  +'</div>';
+}
+function vDevices(){
+  const d = S.dev, o = online();
+  return panel("devices","Devices", tbl(["Device","Status","State","Pump","IP","Uptime","Last seen"],
+    [[DEVICE_NAME+' <span class="muted">(WaterATM_Nano_01)</span>', o?'<span class="badge b-valid">অনলাইন</span>':'<span class="badge b-clone">অফলাইন</span>', esc(d.state||"—"), d.pump?"ON":"OFF"+(d.hold?" (HOLD)":""), esc(d.ip||"—"), d.up?Math.floor(d.up/60)+" min":"—", d.last?fmt(d.last):"—"]]))
+  + '<div style="height:16px"></div>' + panel("tune","Settings",'<div class="form"><label>রেট (Tk / লিটার) <input type="number" step="0.5" value="'+S.rate+'" onchange="setRate(this.value)"></label><button class="btn" onclick="resetAll()"><span class="ms">delete</span>সব ডেটা মুছুন</button></div><div class="empty">রেট প্রতিটি কার্ড চেকের সময় ডিভাইসে পাঠানো হয়।</div>');
+}
+function vClients(){ return panel("group","Clients", '<div class="form"><button class="btn" onclick="addClient()"><span class="ms">person_add</span>নতুন ক্লায়েন্ট</button></div>'+tbl(["নাম","ফোন","কার্ড"], S.clients.map(c => [esc(c.name),esc(c.phone||"—"),S.cards.filter(x=>x.clientId===c.id).map(x=>esc(x.uid)).join(", ")||"—"]))); }
+function vCards(){ return panel("credit_card","Cards", '<div class="form"><button class="btn" onclick="addCard()"><span class="ms">add_card</span>নতুন কার্ড</button></div>'+tbl(["UID","ক্লায়েন্ট","ব্যালেন্স","স্ট্যাটাস","অ্যাকশন"], S.cards.map(c => [esc(c.uid),esc(c.name),tk(c.balance),c.active?'<span class="badge b-valid">সক্রিয়</span>':'<span class="badge b-clone">বন্ধ</span>','<button class="link" onclick="recharge(\''+esc(c.uid)+'\')">রিচার্জ</button> · <button class="link" onclick="toggleCard(\''+esc(c.uid)+'\')">'+(c.active?"বন্ধ করুন":"চালু করুন")+'</button> · <button class="link" onclick="delCard(\''+esc(c.uid)+'\')">মুছুন</button>']))); }
+const vRecharges = () => panel("add_card","Recharges", tbl(["সময়","UID","পরিমাণ"], S.recharges.map(r => [fmt(r.t),cardLink(r.uid),tk(r.amt)])));
+const vTx = () => panel("receipt_long","Transactions", tbl(["সময়","UID","লিটার","কর্তন","স্ট্যাটাস"], S.tx.map(x => [fmt(x.t),cardLink(x.uid),x.liters.toFixed(2),tk(x.cost),x.status==="completed"?'<span class="badge b-valid">completed</span>':'<span class="badge b-unknown">pending</span>'])));
+const scanRows = list => list.map(s => [cardLink(s.uid),DEVICE_NAME,fmt(s.t),s.liters==null?"—":s.liters.toFixed(2),s.cost==null?"—":tk(s.cost),badge(s.type)]);
+const SH = ["কার্ড / UID","ATM","সময়","লিটার","কর্তন","ধরন"];
+const vScans = () => panel("table_view","Scan Report", tbl(SH, scanRows(S.scans)));
+const vClones = () => panel("warning","Clone Report", tbl(SH, scanRows(S.scans.filter(s=>s.type==="clone"))));
+const vUnknown = () => panel("help_center","Unknown Cards", tbl(SH, scanRows(S.scans.filter(s=>s.type==="unknown"))));
+const vAlerts = () => panel("report","Alerts", S.alerts.length ? '<div class="list">'+S.alerts.map(a=>'<div class="row"><span class="dot red"></span><div><div class="nm">'+esc(a.msg)+'</div><div class="sm">'+fmt(a.t)+'</div></div></div>').join("")+'</div>' : '<div class="empty">কোনো অ্যালার্ট নেই।</div>');
+const vCmds = () => panel("terminal","Command Logs", tbl(["সময়","বার্তা"], S.cmds.map(c => [fmt(c.t),'<code>'+esc(c.msg)+'</code>'])));
+const VIEWS = {dashboard:vDashboard,devices:vDevices,clients:vClients,cards:vCards,recharges:vRecharges,tx:vTx,scans:vScans,clones:vClones,unknown:vUnknown,alerts:vAlerts,cmds:vCmds};
+
+let lastView = "";
+function render(soft){
+  const v = view();
+  if (soft && (v === "devices" || document.activeElement && document.activeElement.tagName === "INPUT")) return; // form ভাঙবে না
+  $("#title").textContent = v === "dashboard" ? "Site administration" : TITLES[v];
+  buildNav();
+  const y = scrollY; $("#content").innerHTML = VIEWS[v](); if (soft && lastView === v) scrollTo(0, y); lastView = v;
+}
+addEventListener("hashchange", () => render());
+setInterval(() => render(true), 5000);   // অনলাইন/অফলাইন আপডেট
+setConn(); render(); startMqtt();
+</script>
+</body>
+</html>
